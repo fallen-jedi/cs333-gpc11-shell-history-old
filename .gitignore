@@ -1,0 +1,17 @@
+# xv6 build products
+xv6-riscv/**/*.o
+xv6-riscv/**/*.d
+xv6-riscv/**/*.asm
+xv6-riscv/**/*.sym
+xv6-riscv/*.img
+xv6-riscv/kernel/kernel
+xv6-riscv/user/_*
+xv6-riscv/mkfs/mkfs
+xv6-riscv/user/usys.S
+xv6-riscv/.gdbinit
+
+# LaTeX intermediates
+*.aux
+*.log
+*.toc
+CS333_Gp-C11_M18.out

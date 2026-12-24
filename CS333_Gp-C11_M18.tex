@@ -1,0 +1,191 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\onehalfspacing
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{0.25em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small CS-333 Operating Systems}
+\fancyhead[R]{\small Gp-C11 / Module 18}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible
+}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{1.2cm}
+  {\large National University of Sciences \& Technology (NUST)\\ SEECS\par}
+  \vspace{0.9cm}
+  {\Large\bfseries CS-333: Operating Systems\par}
+  \vspace{0.35cm}
+  {\large Fall 2026 \quad BSCS-14C\par}
+  \vspace{1.1cm}
+  {\Huge\bfseries Semester Project Report\par}
+  \vspace{0.45cm}
+  {\LARGE Module 18: Shell Command History\par}
+  \vspace{0.3cm}
+  {\large xv6-RISC-V \quad Group Gp-C11\par}
+  \vspace{1.3cm}
+  \begin{tabular}{ll}
+    \textbf{Submitted to} & Engr.\ Taufique-ur-Rehman \\[0.4em]
+    \textbf{Members} & Syed Muhammad Ali Rizvi \quad 470143 \\
+                     & Jawad Alam \quad 524598 \\
+                     & Hassan Khan \quad 461207 \\[0.4em]
+    \textbf{Base commit} & \texttt{fa2ddcb7ca87a77af579380a6eafd5aff163b44f} \\[0.3em]
+    \textbf{Date} & December 2026 \\
+  \end{tabular}
+  \vfill
+  {\itshape Kernel sources are unchanged. History is implemented in user-space \texttt{sh}.\par}
+\end{titlepage}
+
+\section{Problem}
+The stock xv6 shell reads a line, runs it, and forgets it. There is no way to inspect the commands already typed in the current shell. Module 18 asks for bounded history in \texttt{sh} and a numbered \texttt{history} built-in. The shell must define how storage works when the buffer is full, and the report must explain shell process lifetime and the cost of a fixed bound.
+
+We kept the rest of xv6 as it was. Pipes, redirection, \texttt{cd}, and ordinary programs still follow the original control flow.
+
+\section{OS concept}
+A Unix shell is a user process. It owns its address space, file descriptors, and local variables. When \texttt{sh} forks a command, the child gets a copy of that memory, then usually calls \texttt{exec} and throws the copy away. That is why history belongs in the shell itself, not in the kernel process table.
+
+\texttt{init} starts \texttt{sh} on the console. If the shell exits, \texttt{init} starts a new \texttt{sh}. Process memory dies with the process, so history dies with that shell. A nested \texttt{sh} is a different process and starts with an empty list. This is the same lifetime rule as any other user-space buffer.
+
+The second concept is resource bounding. An unbounded history would grow with every command. xv6 user memory is small, and a teaching kernel should not hide an unlimited leak in the shell. A fixed ring keeps the cost known in advance.
+
+\section{Design}
+History is a ring of 16 slots in \texttt{user/sh.c}:
+\begin{lstlisting}
+#define HIST_MAX 16
+#define HIST_LEN 100
+static char hist[HIST_MAX][HIST_LEN];
+static int hist_n;
+static int hist_head;
+\end{lstlisting}
+Each slot stores one command with the newline removed. The shell line buffer is 100 bytes, so one slot matches one accepted line. No \texttt{malloc} is used. The memory cost is fixed at \(16 \times 100\) bytes of command text plus two counters.
+
+On each loop the shell skips leading spaces and ignores blank lines. It then copies the line and checks for the \texttt{history} built-in. \texttt{history} is not stored, so a fresh shell can show an empty list. Extra arguments print \texttt{history: too many arguments}. Any other non-blank line is appended, then executed.
+
+If the ring is not full, the new command goes in the next free slot. If it is full, the oldest slot is overwritten and \texttt{hist\_head} moves forward. \texttt{history} prints the live entries from oldest to newest, numbered from 1. After a wrap, the new oldest command is again number 1. The numbers are positions in the current buffer, not lifetime counters.
+
+\texttt{history} must run in the parent, like \texttt{cd}. There is no \texttt{/history} program on the xv6 disk. If the shell forked and tried to \texttt{exec} it, the command would fail, and a child would not be the right owner of the parent ring anyway.
+
+Changed functions in \texttt{user/sh.c}:
+\begin{itemize}[leftmargin=1.3em]
+  \item \texttt{hist\_add}: insert or overwrite one ring slot
+  \item \texttt{hist\_print}: numbered dump of live entries
+  \item \texttt{hist\_is\_cmd} / \texttt{hist\_has\_args}: built-in matching
+  \item \texttt{main}: record commands and dispatch the built-in
+\end{itemize}
+No kernel file, system call, or Makefile program list was changed.
+
+\section{Testing}
+The tests boot xv6 in QEMU and type on the console:
+\begin{lstlisting}
+python3 xv6-riscv/tests/history_tests.py
+\end{lstlisting}
+The suite covers the required empty, order, and full-buffer cases, plus invalid input, blanks, failed commands, pipes, redirection, nested shells, and a second wrap. Every case below passed on the submitted tree.
+
+\begin{table}[ht]
+  \centering
+  \caption{History and shell tests. Expected and actual results matched.}
+  \label{tab:tests}
+  \small
+  \begin{tabular}{p{0.22\textwidth}p{0.34\textwidth}p{0.32\textwidth}}
+    \toprule
+    Case & Expected & Actual \\
+    \midrule
+    Empty history & no numbered lines & matched \\
+    Order & \texttt{1 echo one}, \texttt{2 echo two} & matched \\
+    Full buffer & 16 lines, oldest dropped & matched \\
+    Exactly 16 commands & \texttt{echo cap1} .. \texttt{echo cap16} & matched \\
+    Double wrap & last 16 of 32 commands & matched \\
+    \texttt{history extra} & too many arguments; not stored & matched \\
+    Blank / spaces only & not stored & matched \\
+    Failed \texttt{exec} and bad \texttt{cd} & stored, error printed & matched \\
+    Nested \texttt{sh} & child empty; parent kept & matched \\
+    Ctrl-D restart & new shell history empty & matched \\
+    \texttt{ls}, \texttt{echo}, pipe, \texttt{>} & original behaviour & matched \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A short trace of the order test:
+\begin{lstlisting}
+$ history
+$ echo one
+one
+$ echo two
+two
+$ history
+1 echo one
+2 echo two
+\end{lstlisting}
+
+For the full buffer we typed \texttt{echo n1} through \texttt{echo n17}. The next \texttt{history} printed 16 lines. \texttt{echo n1} was gone, \texttt{echo n2} was now line 1, and \texttt{echo n17} was line 16. That is the wrap rule in one run.
+
+We also ran xv6 \texttt{usertests -q} after the shell change. The kernel tests still passed, which is the check that we did not disturb process, file, or memory behaviour outside \texttt{sh}.
+
+\section{Analysis}
+History is process-local state. The ring lives in the \texttt{sh} data segment. After \texttt{fork}, a command child may briefly hold a copy, but \texttt{exec} replaces that image, so the copy never becomes a second history. The parent is the only process that both stores commands and prints them.
+
+Lifetime showed up in two tests. After \texttt{echo persist}, Ctrl-D ended the shell and \texttt{init} printed \texttt{init: starting sh}. The next \texttt{history} was empty. In the nested test, the outer shell stored \texttt{echo outer} and \texttt{sh}. The inner shell printed an empty history. When the inner shell exited, the outer shell still had both commands. Two shells do not share a ring, because they do not share an address space.
+
+The bound is a trade-off. Sixteen commands are enough to inspect recent work and small enough that the shell cannot grow without limit. The cost is loss: command 17 silently drops command 1. There is no disk file to recover it. A larger bound would keep more context and use more user memory. An unbounded list would need \texttt{malloc} and could still fail if the heap ran out. For this teaching shell, a fixed ring is the simpler and safer contract.
+
+Numbering from 1 after every wrap is easier to read in a short demo, but it hides how many commands have been typed since boot. A real shell such as bash keeps lifetime numbers. We chose buffer positions because the module asks for a numbered built-in and a defined full-buffer policy, not bash compatibility.
+
+\section{Limitations}
+History is lost when the shell exits. There is no \texttt{!n} replay, no arrow-key editing, and no shared history file. A line longer than the \texttt{gets} limit is truncated before it is stored. \texttt{history} inside a pipe is not treated as the parent built-in; only a whole-line \texttt{history} command is. These limits match the module scope.
+
+\section{References}
+\begin{enumerate}[leftmargin=1.5em]
+  \item CS-333 Semester Project handout, Fall 2026, Module 18: Shell command history.
+  \item MIT PDOS, xv6: a simple, Unix-like teaching operating system, RISC-V port. Source commit \texttt{fa2ddcb7}.
+  \item R.\ Cox, F.\ Kaashoek, R.\ Morris, xv6 book, chapters on traps, page tables, and the shell.
+\end{enumerate}
+
+\section*{AI and attribution}
+The xv6 kernel and original shell come from MIT PDOS. Course requirements come from the CS-333 handout. AI assistance was used for drafting, test scripting, and report preparation. The group checked the shell behaviour in QEMU and is responsible for explaining the ring, the built-in, and the test results in the viva.
+
+\section*{Contribution}
+\begin{table}[ht]
+  \centering
+  \caption{Draft contribution table. The group should confirm this before submission.}
+  \small
+  \begin{tabular}{p{0.28\textwidth}p{0.64\textwidth}}
+    \toprule
+    Member & Work \\
+    \midrule
+    Syed Muhammad Ali Rizvi (470143) & History design, \texttt{sh.c} built-in path, viva explanation of process lifetime \\
+    Jawad Alam (524598) & Ring insert/wrap logic, QEMU tests, full-buffer and nested-shell checks \\
+    Hassan Khan (461207) & Report, README, demo script, invalid-input and regression notes \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\appendix
+\section{Build and demo commands}
+\begin{lstlisting}
+cd xv6-riscv
+make qemu
+python3 tests/history_tests.py
+\end{lstlisting}
+Leave QEMU with Ctrl-A X. The live demo path is: empty \texttt{history}, two \texttt{echo} commands, ordered \texttt{history}, more than 16 commands, wrap, \texttt{history extra}, then Ctrl-D and an empty history in the restarted shell.
+
+\end{document}

@@ -1,0 +1,23 @@
+CS333 Gp-C11 M18 history tests
+PASS T1 empty: empty
+PASS T2 order: [('1', 'echo one'), ('2', 'echo two')]
+PASS T3 full: 16 entries, n1 dropped, n2..n17 kept
+PASS T4 invalid not stored: empty
+PASS T5 blank ignored: empty
+PASS T6 leading space: [('1', 'echo spaced')]
+PASS T7 trailing space builtin: empty
+PASS T8 historyx stored as command: [('1', 'historyx')]
+PASS T9 failed command stored: [('1', 'nosuchcmd')]
+PASS T10 cd stored: [('1', 'cd .')]
+PASS T10 failed cd stored: [('1', 'cd .'), ('2', 'cd missingdir')]
+PASS T11 pipeline stored: [('1', 'echo hi | cat')]
+PASS T12 redirection stored: [('1', 'echo redirected > htmp'), ('2', 'cat htmp')]
+PASS T13 exactly full: [('1', 'echo cap1'), ('2', 'echo cap2'), ('3', 'echo cap3'), ('4', 'echo cap4'), ('5', 'echo cap5'), ('6', 'echo cap6'), ('7', 'echo cap7'), ('8', 'echo cap8'), ('9', 'echo cap9'), ('10', 'echo cap10'), ('11', 'echo cap11'), ('12', 'echo cap12'), ('13', 'echo cap13'), ('14', 'echo cap14'), ('15', 'echo cap15'), ('16', 'echo cap16')]
+PASS T14 double wrap: second wrap keeps last 16
+PASS T15 before exit: [('1', 'echo persist')]
+PASS T15 lifetime after restart: empty
+PASS T16 nested shell empty: empty
+PASS T16 parent history intact: [('1', 'echo outer'), ('2', 'sh')]
+PASS T17 original commands: ls and echo still work
+PASS T18 long line: stored 85 chars
+all history tests passed
