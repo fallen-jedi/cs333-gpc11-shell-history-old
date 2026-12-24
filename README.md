@@ -16,6 +16,7 @@
 - Commit: `fa2ddcb7ca87a77af579380a6eafd5aff163b44f`
 - Build environment: Fedora Linux, `riscv64-linux-gnu-gcc`, QEMU 10.2.2
 - Requirements and design: `PRD.md`
+- Source: https://github.com/fallen-jedi/cs333-gpc11-shell-history
 
 ## Build and run
 
